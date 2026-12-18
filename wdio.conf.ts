@@ -20,7 +20,8 @@ export const config: WebdriverIO.Config = {
   maxInstances: 1,
   capabilities: [buildAndroidCapabilities()],
 
-  logLevel: env.ci ? 'info' : 'warn',
+  // Keep CI logs focused on spec reporter results instead of verbose HTTP payloads.
+  logLevel: 'warn',
   bail: 0,
   waitforTimeout: env.waitForTimeoutMs,
   connectionRetryTimeout: 120_000,
