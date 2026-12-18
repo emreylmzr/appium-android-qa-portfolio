@@ -1,0 +1,79 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type {} from '@wdio/types';
+import { driver } from '@wdio/globals';
+import { buildAndroidCapabilities } from './src/config/capabilities.js';
+import { env } from './src/config/env.js';
+
+const screenshotDir = path.resolve(process.cwd(), 'screenshots');
+
+export const config: WebdriverIO.Config = {
+  runner: 'local',
+  hostname: env.appiumHost,
+  port: env.appiumPort,
+  path: '/',
+
+  specs: ['./src/tests/**/*.spec.ts'],
+  exclude: [],
+  maxInstances: 1,
+  capabilities: [buildAndroidCapabilities()],
+
+  logLevel: env.ci ? 'info' : 'warn',
+  bail: 0,
+  waitforTimeout: env.waitForTimeoutMs,
+  connectionRetryTimeout: 120_000,
+  connectionRetryCount: 3,
+
+  // CI launches Appium prior to booting the emulator to avoid port/process contention.
+  services: env.useExternalAppium
+    ? []
+    : [
+        [
+          'appium',
+          {
+            args: {
+              address: env.appiumHost,
+              port: env.appiumPort,
+              relaxedSecurity: true,
+            },
+            logPath: './logs',
+          },
+        ],
+      ],
+
+  framework: 'mocha',
+  mochaOpts: {
+    ui: 'bdd',
+    timeout: 240_000,
+    retries: env.ci ? 1 : 0,
+  },
+
+  reporters: [
+    'spec',
+    [
+      'allure',
+      {
+        outputDir: 'allure-results',
+        disableWebdriverStepsReporting: true,
+        disableWebdriverScreenshotsReporting: false,
+      },
+    ],
+  ],
+
+  async afterTest(test, _context, { passed }) {
+    if (passed) return;
+
+    try {
+      // Captures screenshot both for Allure attachment and standalone CI failure inspection.
+      const pngBase64 = await driver.takeScreenshot();
+      const safeName = `${test.parent}-${test.title}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      await fs.mkdir(screenshotDir, { recursive: true });
+      await fs.writeFile(
+        path.join(screenshotDir, `${safeName}-${Date.now()}.png`),
+        Buffer.from(pngBase64, 'base64'),
+      );
+    } catch {
+      // Ignore screenshot errors if the session was already torn down by a driver crash.
+    }
+  },
+};

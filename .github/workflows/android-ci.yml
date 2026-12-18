@@ -1,0 +1,129 @@
+name: Android Appium CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-checks:
+    name: Typecheck, Lint & APK Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      has_specs: ${{ steps.gate-check.outputs.has_specs }}
+      has_test_password: ${{ steps.gate-check.outputs.has_test_password }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Verify APK artifact and readiness for emulator E2E
+        id: gate-check
+        env:
+          SWAGLABS_TEST_PASSWORD: ${{ secrets.SWAGLABS_TEST_PASSWORD }}
+        run: |
+          test -f apps/Android.SauceLabs.Mobile.Sample.app.2.2.1.apk
+          if find src/tests -type f -name '*.spec.ts' | grep -q .; then
+            echo "has_specs=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_specs=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$SWAGLABS_TEST_PASSWORD" ]; then
+            echo "has_test_password=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_test_password=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  android-e2e:
+    name: Android Emulator E2E (UiAutomator2)
+    needs: static-checks
+    if: ${{ needs.static-checks.outputs.has_specs == 'true' && needs.static-checks.outputs.has_test_password == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - run: npm ci
+      - name: Ensure UiAutomator2 driver is installed
+        run: |
+          if ! npx appium driver list --installed --json | grep -q '"uiautomator2"'; then
+            npm run appium:setup
+          fi
+
+      - name: Enable KVM permissions for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start Appium 2 server and wait until ready
+        run: |
+          mkdir -p logs screenshots
+          nohup npx appium --address 127.0.0.1 --port 4723 --relaxed-security > logs/appium.log 2>&1 &
+          curl --retry 20 --retry-delay 1 --retry-connrefused -sf http://127.0.0.1:4723/status
+
+      - name: Boot Android Emulator and run WDIO suite
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          CI: true
+          USE_EXTERNAL_APPIUM: true
+          ANDROID_DEVICE_NAME: Android Emulator
+          SWAGLABS_TEST_PASSWORD: ${{ secrets.SWAGLABS_TEST_PASSWORD }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot-save
+          script: |
+            adb devices
+            npm test
+
+      - name: Generate Allure HTML report
+        if: ${{ always() }}
+        run: |
+          if [ -d allure-results ]; then
+            npm run report:generate
+          fi
+
+      - name: Upload Allure HTML report
+        uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: allure-report
+          path: allure-report/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Upload failure screenshots and Appium logs
+        uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: android-debug-artifacts
+          path: |
+            logs/
+            screenshots/
+            allure-results/
+          retention-days: 14
+          if-no-files-found: ignore

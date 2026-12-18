@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+allure-results/
+allure-report/
+logs/
+screenshots/
+*.log
+.DS_Store
+Thumbs.db
