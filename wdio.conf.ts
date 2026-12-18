@@ -9,6 +9,8 @@ const screenshotDir = path.resolve(process.cwd(), 'screenshots');
 
 export const config: WebdriverIO.Config = {
   runner: 'local',
+  // Appium drives the Android emulator directly; xvfb-run breaks worker IPC on Linux CI.
+  autoXvfb: false,
   hostname: env.appiumHost,
   port: env.appiumPort,
   path: '/',
