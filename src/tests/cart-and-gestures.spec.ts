@@ -1,4 +1,4 @@
-import { expect } from '@wdio/globals';
+import { driver, expect } from '@wdio/globals';
 import { PRODUCTS } from '../data/catalog.js';
 import { CartScreen } from '../screens/CartScreen.js';
 import { ProductDetailScreen } from '../screens/ProductDetailScreen.js';
@@ -39,5 +39,15 @@ describe('Android gestures & shopping cart management', () => {
 
     await cartScreen.continueShopping();
     await catalogScreen.waitUntilLoaded();
+  });
+
+  it('preserves cart badge count across Android background-to-foreground transition', async () => {
+    const catalogScreen = await loginAsStandardUser();
+    await catalogScreen.addProductToCart(PRODUCTS.backpack.name);
+    expect(await catalogScreen.header.getCartItemCount()).toBe(1);
+
+    await driver.background(1);
+    await catalogScreen.waitUntilLoaded();
+    expect(await catalogScreen.header.getCartItemCount()).toBe(1);
   });
 });

@@ -1,4 +1,4 @@
-import { expect } from '@wdio/globals';
+import { driver, expect } from '@wdio/globals';
 import {
   ALL_PRODUCTS,
   PRODUCTS,
@@ -60,5 +60,17 @@ describe('Product catalog, sorting & details', () => {
 
     await detailScreen.goBackToProducts();
     await catalogScreen.waitUntilLoaded();
+  });
+
+  it('returns to catalog instead of exiting when pressing Android hardware back from details', async () => {
+    const catalogScreen = await loginAsStandardUser();
+    await catalogScreen.openProductDetails(PRODUCTS.backpack.name);
+
+    const detailScreen = new ProductDetailScreen();
+    await detailScreen.waitUntilLoaded();
+
+    await driver.back();
+    await catalogScreen.waitUntilLoaded();
+    expect(await catalogScreen.isDisplayed(catalogScreen.rootSelector)).toBe(true);
   });
 });

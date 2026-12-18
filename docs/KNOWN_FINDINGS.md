@@ -1,0 +1,11 @@
+# APK Inspection & Observed Application Findings (`v2.2.1`)
+
+All locators and assertions in this suite were verified directly against `apps/Android.SauceLabs.Mobile.Sample.app.2.2.1.apk` (`com.swaglabsmobileapp`) and live Android emulator runs rather than assumed from web versions.
+
+| Finding ID | Screen / Area | Observation | Automation Impact / Handling |
+|---|---|---|---|
+| `FINDING-SD-001` | Checkout Complete (`~test-CHECKOUT: COMPLETE!`) | Confirmation header text renders `"THANK YOU FOR YOU ORDER"` (typo in `v2.2.1`) rather than `"THANK YOU FOR YOUR ORDER"`. | `src/data/checkout.ts` asserts exact APK string so tests do not fail on false copy mismatches while preserving defect traceability. |
+| `FINDING-SD-002` | Sort Modal (`ModalSelector`) | Sort modal container passes `Selector container` without the `test-` prefix convention used across other interactive controls; options render as plain Android `TextView` rows inside a separate `Dialog` window. | `CatalogScreen.sortBy()` targets `UiSelector().text("Sort items by...")` and `UiSelector().text(...)` directly and waits for unmount via `waitForDisappear()`. |
+| `FINDING-SD-003` | Catalog Price Sorting (`$15.99` tie) | `Sauce Labs Bolt T-Shirt` and `Test.allTheThings() T-Shirt (Red)` share the same `$15.99` price, so `lohi` and `hilo` reverse/unstable sort order flips their relative position. | `catalog-and-details.spec.ts` asserts strict monotonic price order plus exact 6-item set preservation on price sorts instead of coupling to an unspecified tie-breaker. |
+| `FINDING-SD-004` | Product Detail (`~test-Inventory item page`) | Product image height (`1.25 * (WINDOW_WIDTH - 50)`) pushes price and `ADD TO CART` / `REMOVE` CTAs below the initial fold on phone viewports; title and description sit as unnamed `TextView` children inside `~test-Description`. | `ProductDetailScreen` extracts child `TextView` nodes via `BaseScreen.getChildTexts()` and scrolls CTAs into view before tapping. |
+| `FINDING-SD-005` | Scrollable Cart Rows (`~test-Cart Content`) | Scrolling past a tall cart item can leave only its description `TextView` visible below the top edge inside `~test-Description`. | `CartScreen.getCartItemNames()` skips partially clipped rows (`texts.length < 2`) until fully visible so descriptions are never misread as item titles. |
