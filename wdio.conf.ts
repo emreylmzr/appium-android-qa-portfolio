@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import allure from '@wdio/allure-reporter';
 import type {} from '@wdio/types';
 import { driver } from '@wdio/globals';
 import { buildAndroidCapabilities } from './src/config/capabilities.js';
@@ -58,7 +59,19 @@ export const config: WebdriverIO.Config = {
       {
         outputDir: 'allure-results',
         disableWebdriverStepsReporting: true,
-        disableWebdriverScreenshotsReporting: false,
+        // Screenshots are attached explicitly on failures and proof checkpoints to avoid duplicates.
+        disableWebdriverScreenshotsReporting: true,
+        reportedEnvironmentVars: {
+          Platform: 'Android',
+          Automation: 'Appium 2 (UiAutomator2)',
+          'Target APK': `${env.appPackage} (v2.2.1)`,
+          Device: env.deviceName,
+          'OS Target': env.ci
+            ? 'Android 14 (API 34 Emulator)'
+            : (env.platformVersion || 'Local Emulator'),
+          'Node.js': process.version,
+          CI: String(env.ci),
+        },
       },
     ],
   ],
@@ -67,13 +80,15 @@ export const config: WebdriverIO.Config = {
     if (passed) return;
 
     try {
-      // Captures screenshot both for Allure attachment and standalone CI failure inspection.
       const pngBase64 = await driver.takeScreenshot();
+      const buffer = Buffer.from(pngBase64, 'base64');
+      allure.addAttachment('Failure screenshot', buffer, 'image/png');
+
       const safeName = `${test.parent}-${test.title}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
       await fs.mkdir(screenshotDir, { recursive: true });
       await fs.writeFile(
         path.join(screenshotDir, `${safeName}-${Date.now()}.png`),
-        Buffer.from(pngBase64, 'base64'),
+        buffer,
       );
     } catch {
       // Ignore screenshot errors if the session was already torn down by a driver crash.

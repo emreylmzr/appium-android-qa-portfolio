@@ -13,7 +13,7 @@ End-to-end Android test automation framework targeting the [Sauce Labs Swag Labs
 - **Session Isolation (`src/tests/helpers/appState.ts`)**: Resets cart and session state between tests via the app drawer (`RESET APP STATE` -> `LOGOUT`) with `terminateApp` + `MainActivity` relaunch fallback, avoiding slow session recreations and splash-screen races.
 - **Typed Test Data (`src/data/`)**: Centralizes user personas, catalog products, sort comparators, and 8% checkout tax math without hardcoding credentials in source control.
 - **Fast Unit Gate (`src/tests/unit/`)**: Verifies tax/total rounding, USD label parsing, catalog comparators, and UiAutomator2 capabilities in milliseconds via `node:test` before booting an emulator.
-- **3-Stage CI/CD (`.github/workflows/android-ci.yml`)**: Runs static quality gates + unit tests (`tsc --noEmit` + `eslint --max-warnings=0` + `npm run test:unit`), executes E2E specs on a KVM-accelerated Android Emulator (`reactivecircus/android-emulator-runner@v2`, API 34), and publishes the Allure HTML report to GitHub Pages.
+- **3-Stage CI/CD (`.github/workflows/android-ci.yml`)**: Runs static quality gates + unit tests (`tsc --noEmit` + `eslint --max-warnings=0` + `npm run test:unit`), executes E2E specs on a KVM-accelerated Android Emulator (`reactivecircus/android-emulator-runner@v2`, API 34), and publishes the Allure HTML report (with environment metadata, CI executors, historical trends, step breadcrumbs, and screen evidence) to GitHub Pages.
 
 ## Test Coverage (`src/tests/`)
 

@@ -4,6 +4,7 @@ node_modules/
 .env.*.local
 allure-results/
 allure-report/
+.allure-history/
 logs/
 screenshots/
 *.log

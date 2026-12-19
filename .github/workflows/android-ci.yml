@@ -105,12 +105,78 @@ jobs:
             adb devices
             npm test
 
+      - name: Restore previous Allure history
+        if: ${{ always() }}
+        uses: actions/cache/restore@v4
+        with:
+          path: .allure-history
+          key: allure-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            allure-history-${{ github.ref_name }}-
+            allure-history-main-
+            allure-history-master-
+
+      - name: Prepare Allure executor metadata and history
+        if: ${{ always() }}
+        env:
+          BUILD_NAME: "${{ github.workflow }} #${{ github.run_number }}"
+          BUILD_ORDER: ${{ github.run_number }}
+          BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -d allure-results ]; then
+            REPO_NAME="${GITHUB_REPOSITORY#*/}"
+            PAGES_BASE_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${REPO_NAME}"
+
+            if [ ! -s .allure-history/history.json ]; then
+              mkdir -p .allure-history
+              for file in history.json history-trend.json duration-trend.json categories-trend.json retry-trend.json; do
+                curl -sf "${PAGES_BASE_URL}/history/${file}" -o ".allure-history/${file}" || rm -f ".allure-history/${file}"
+              done
+            fi
+
+            if [ -s .allure-history/history.json ] && node -e "JSON.parse(require('node:fs').readFileSync('.allure-history/history.json', 'utf8'))"; then
+              mkdir -p allure-results/history
+              cp .allure-history/*.json allure-results/history/
+            fi
+
+            node -e "
+              const fs = require('node:fs');
+              const owner = process.env.GITHUB_REPOSITORY_OWNER;
+              const repo = process.env.GITHUB_REPOSITORY.split('/')[1];
+              fs.writeFileSync('allure-results/executor.json', JSON.stringify({
+                name: 'GitHub Actions',
+                type: 'github',
+                buildName: process.env.BUILD_NAME,
+                buildOrder: Number(process.env.BUILD_ORDER),
+                buildUrl: process.env.BUILD_URL,
+                reportName: 'Allure Report',
+                reportUrl: 'https://' + owner + '.github.io/' + repo + '/',
+              }, null, 2));
+            "
+          fi
+
       - name: Generate Allure HTML report
         if: ${{ always() }}
         run: |
           if [ -d allure-results ]; then
             npm run report:generate
           fi
+
+      - name: Stage Allure history for cache
+        if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && success() }}
+        run: |
+          if [ -d allure-report/history ]; then
+            rm -rf .allure-history
+            mkdir -p .allure-history
+            cp -r allure-report/history/. .allure-history/
+          fi
+
+      - name: Save Allure history cache
+        if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && success() }}
+        uses: actions/cache/save@v4
+        with:
+          path: .allure-history
+          key: allure-history-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload Allure HTML report
         uses: actions/upload-artifact@v4
